@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Session link (session + title)",
-    "description": "Keeps ?session=<id>&title=<title> in the address bar so copying the link to a phone or another computer opens that session directly. Adds a Copy session link button to the conversation header, and a session_link tool so the model can include clickable links to the current or a searched session in its replies. Only query parameters are written; the fragment and other parameters such as token are preserved. Links are valid only on the same DSH Host."
+    "description": "Keeps ?session=<id>&title=<title> in the address bar so copying the link to a phone or another computer opens that session directly. Adds a copy icon button to the conversation header with visible copied/failed feedback, a top notice when a linked session is missing, and a session_link tool so the model can include clickable links to the current or a searched session in its replies. Only query parameters are written; the fragment and other parameters such as token are preserved. Links are valid only on the same DSH Host."
   }
 }

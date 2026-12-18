@@ -159,4 +159,5 @@ test('session_link search falls back to title/cwd/id matching when full-text sea
   assert.equal(value.links.length, 1)
   assert.equal(value.links[0].sessionId, 'session-10')
   assert.equal(value.links[0].title, 'Alpha 讨论')
+  assert.match(value.note, /Full-text session search is unavailable/u)
 })

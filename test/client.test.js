@@ -342,6 +342,7 @@ test('apply registers style, locales, header button, and URL sync', () => {
     ids: ['s1'],
     byId: { s1: session('s1', '会话一', 1) },
   })
+  const injectedSlots = []
   const ctx = {
     effect(fn) {
       const dispose = fn()
@@ -349,6 +350,12 @@ test('apply registers style, locales, header button, and URL sync', () => {
       return () => {}
     },
     locale: {
+      bind() {
+        return (key, params) => {
+          if (params === undefined) return key
+          return `${key}:${JSON.stringify(params)}`
+        }
+      },
       register(ns, lang, dict) {
         locales.push({ ns, lang, keys: Object.keys(dict).sort() })
         return () => {}
@@ -356,7 +363,7 @@ test('apply registers style, locales, header button, and URL sync', () => {
     },
     slots: {
       inject(name, callback) {
-        assert.equal(name, 'conversation.session.header.actions')
+        injectedSlots.push(name)
         return callback()
       },
       register(spec, component) {
@@ -372,10 +379,60 @@ test('apply registers style, locales, header button, and URL sync', () => {
   assert.equal(getUrl().searchParams.get('session'), 's1')
   assert.equal(getUrl().searchParams.get('title'), '会话一')
   assert.deepEqual(locales.map(item => item.lang), ['zh', 'en'])
-  assert.deepEqual(locales.map(item => item.keys), [['copied', 'copyFailed', 'copyLink'], ['copied', 'copyFailed', 'copyLink']])
-  assert.equal(registrations.length, 1)
+  const expectedKeys = ['copied', 'copyFailed', 'copyLink', 'dismiss', 'sessionNotFound', 'sessionOpenFailed']
+  assert.deepEqual(locales.map(item => item.keys), [expectedKeys, expectedKeys])
+  assert.deepEqual(injectedSlots, ['conversation.session.header.actions', 'shell.overlay'])
+  assert.equal(registrations.length, 2)
   assert.equal(registrations[0].spec.id, 'dsh-session-title-link.copy')
   assert.equal(registrations[0].spec.locale, 'dsh-session-title-link')
   assert.equal(typeof registrations[0].component, 'function')
+  assert.equal(registrations[1].spec.id, 'dsh-session-title-link.notice')
+  assert.equal(registrations[1].spec.name, 'shell.overlay')
+  const injected = registrations[1].spec.inject()
+  assert.equal(typeof injected.dismiss, 'function')
+  assert.equal(typeof injected.hooks.notice.getSnapshot, 'function')
   for (const dispose of effects) dispose()
+})
+
+test('pending catalog still times out and reports a missing session', () => {
+  const { module, timers, getUrl } = loadClient({ href: 'https://dsh.example/?session=missing' })
+  const { installUrlSync } = module.__test
+  const originalNow = Date.now
+  let now = 0
+  Date.now = () => now
+  try {
+    const sessions = makeSessions({ phase: 'pending', ids: [], byId: {} })
+    const failures = []
+    const cleanup = installUrlSync({
+      sessions,
+      uiWorkspace: { openSession() {} },
+      layout: {},
+    }, (id, reason) => failures.push([id, reason]))
+    for (let i = 0; i < 80 && timers.size > 0; i += 1) {
+      now += 200
+      const [timerId] = [...timers.keys()]
+      const entry = timers.get(timerId)
+      timers.delete(timerId)
+      entry.fn()
+    }
+    assert.deepEqual(failures, [['missing', 'missing']])
+    assert.equal(getUrl().searchParams.get('session'), null)
+    assert.equal(getUrl().searchParams.get('title'), null)
+    cleanup()
+  } finally {
+    Date.now = originalNow
+  }
+})
+
+test('share URL keeps a title from the current URL or falls back to the session id', () => {
+  const withTitle = loadClient({ href: 'https://dsh.example/?session=session-9&title=旧标题' })
+  const { shareUrlFor } = withTitle.module.__test
+  const url = new URL(shareUrlFor('session-9', undefined))
+  assert.equal(url.searchParams.get('session'), 'session-9')
+  assert.equal(url.searchParams.get('title'), '旧标题')
+
+  const withoutTitle = loadClient({ href: 'https://dsh.example/' })
+  const fallback = new URL(withoutTitle.module.__test.shareUrlFor('session-9', undefined))
+  assert.equal(fallback.searchParams.get('session'), 'session-9')
+  assert.equal(fallback.searchParams.get('title'), 'session-9')
 })

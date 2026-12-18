@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "会话链接（session + title）",
-    "description": "地址栏自动带上 ?session=<会话ID>&title=<标题>，复制到手机或另一台电脑打开就跳转到该会话；会话标题栏有「复制会话链接」按钮；模型可用 session_link 工具在当前或搜索到的会话里直接给出可点击的链接。只写入 URL 的查询参数，不改动 fragment 和 token 等其他参数；会话链接只在同一台 DSH Host 上有效。"
+    "description": "地址栏自动带上 ?session=<会话ID>&title=<标题>，复制到手机或另一台电脑打开就跳转到该会话；会话标题栏有复制图标按钮（悬停提示「复制会话链接」），复制成功/失败都有可见提示，链接里的会话找不到时顶部会提示；模型可用 session_link 工具在当前或搜索到的会话里直接给出可点击的链接。只写入 URL 的查询参数，不改动 fragment 和 token 等其他参数；会话链接只在同一台 DSH Host 上有效。"
   }
 }
