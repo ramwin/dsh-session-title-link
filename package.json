@@ -1,0 +1,68 @@
+{
+  "name": "dsh-session-title-link",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness 会话链接插件：地址栏自动带 ?session=<id>&title=<标题>，手机或桌面打开即直达会话；会话标题栏一键复制链接；工具 session_link 让 AI 在回复里直接给出可点击的会话链接。",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-web",
+    "session",
+    "deep-link",
+    "url",
+    "session-link",
+    "会话链接",
+    "会话分享"
+  ],
+  "author": {
+    "name": "ramwin",
+    "email": "ramwin@qq.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ramwin/dsh-session-title-link.git"
+  },
+  "homepage": "https://github.com/ramwin/dsh-session-title-link#readme",
+  "bugs": {
+    "url": "https://github.com/ramwin/dsh-session-title-link/issues"
+  }
+}
