@@ -117,6 +117,17 @@ const session = (id, title, mainView = 0) => ({
   retainedBy: mainView > 0 ? { mainView } : {},
 })
 
+/** Run scheduled timers at or below maxMs (earliest first), including follow-up timers. */
+function runTimers(timers, maxMs = 0) {
+  for (let guard = 0; guard < 100; guard += 1) {
+    const due = [...timers.entries()].filter(([, entry]) => entry.ms <= maxMs).sort((a, b) => a[1].ms - b[1].ms)
+    if (due.length === 0) return
+    const [id, entry] = due[0]
+    timers.delete(id)
+    entry.fn()
+  }
+}
+
 test('builds query URLs while preserving token and fragment', () => {
   const { module, window } = loadClient({ href: 'https://dsh.example/?token=abc#frag' })
   const { buildSessionUrl } = module.__test
@@ -165,9 +176,10 @@ test('sync writes session and title from the main-view session', () => {
 })
 
 test('deep link waits for the catalog then opens the target once', () => {
-  const { module, getUrl } = loadClient({
+  const { module, getUrl, timers } = loadClient({
     href: 'https://dsh.example/?session=session-2&token=abc',
   })
+  const timersRef = { timers }
   const { installUrlSync } = module.__test
   const opened = []
   let navigationAborted = 0
@@ -198,6 +210,10 @@ test('deep link waits for the catalog then opens the target once', () => {
       'session-2': session('session-2', '会话二', 0),
     },
   })
+  // The open is deferred out of the list notification (outer restore safety).
+  assert.deepEqual(opened, [])
+  assert.equal(getUrl().searchParams.get('session'), 'session-2')
+  runTimers(timersRef.timers)
   assert.deepEqual(opened, ['session-2'])
   assert.equal(navigationAborted, 1)
   assert.equal(getUrl().searchParams.get('session'), 'session-2')
@@ -245,11 +261,9 @@ test('deep link retries until the target appears in the catalog', () => {
     ids: [...state.ids, 'session-2'],
     byId: { ...state.byId, 'session-2': session('session-2', '会话二', 0) },
   })
-  // The scheduled retry fires now; the target is present and opens.
-  const [timerId] = [...timers.keys()]
-  const run = timers.get(timerId).fn
-  timers.delete(timerId)
-  run()
+  // The scheduled retry fires, then the deferred open runs in its own task.
+  runTimers(timers, 200)
+  runTimers(timers, 0)
   assert.deepEqual(opened, ['session-2'])
   assert.equal(getUrl().searchParams.get('session'), 'session-2')
   cleanup()
@@ -294,7 +308,7 @@ test('unknown deep link times out, warns, and falls back to the current session'
 })
 
 test('removing the main-view session clears session and title from the URL', () => {
-  const { module, getUrl } = loadClient({ href: 'https://dsh.example/?session=session-1&title=t&token=abc' })
+  const { module, getUrl } = loadClient({ href: 'https://dsh.example/?token=abc' })
   const { installUrlSync } = module.__test
   const sessions = makeSessions({
     phase: 'ready',
