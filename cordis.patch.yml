@@ -1,9 +1,11 @@
 # dsh-session-title-link bundle patch: one plugin row in the web profile.
 #
-# The node half registers the `session_link` tool for the model; the browser
-# half (declared by `dsh.client` in package.json, exports "./client") keeps the
-# address bar in `?session=<id>&title=<title>` and adds a copy-link button to
-# the conversation header.
+# The node half registers the `session_link` tool for the model and owns the
+# `collapseOtherWorkspaces` preference (default true); the browser half
+# (declared by `dsh.client` in package.json, exports "./client") keeps the
+# address bar in `?session=<id>&title=<title>`, adds a copy-link button to the
+# conversation header, and collapses other Workspace directories when a link
+# is opened.
 - insert:
     - id: session-title-link
       name: 'dsh-session-title-link'

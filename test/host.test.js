@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, buildSessionUrl, formatSessionLink } from '../lib/index.js'
+import { Config, apply, buildSessionUrl, formatSessionLink } from '../lib/index.js'
 
 function makeTool(overrides = {}) {
   let registered
@@ -50,6 +50,15 @@ const exec = (sessionId = 'session-1') => ({
   agent: { session: { id: sessionId } },
   deferContext() {},
   concludeTurn() {},
+})
+
+
+test('Config exposes the collapseOtherWorkspaces preference with a true default', () => {
+  const defaults = Config({})
+  assert.equal(typeof defaults.collapseOtherWorkspaces.get, 'function')
+  assert.equal(defaults.collapseOtherWorkspaces.get(), true)
+  const disabled = Config({ collapseOtherWorkspaces: false })
+  assert.equal(disabled.collapseOtherWorkspaces.get(), false)
 })
 
 test('buildSessionUrl sets session and title query parameters', () => {

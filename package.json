@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-title-link",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DeepSeek Harness 会话链接插件：地址栏自动带 ?session=<id>&title=<标题>，手机或桌面打开即直达会话；会话标题栏一键复制链接；工具 session_link 让 AI 在回复里直接给出可点击的会话链接。",
   "license": "MIT",
   "type": "module",

@@ -340,6 +340,180 @@ test('copy button computes a share URL from the session summary', () => {
   assert.equal(getUrl().searchParams.get('session'), null)
 })
 
+
+/** Live-ish Workspace browsing view store backed by a plain snapshot. */
+function makeWorkspaceStore({ groupBy = 'workspace', groupExpansion = {} } = {}) {
+  let state = {
+    groupBy,
+    orderBy: 'updated',
+    groupExpansion: { ...groupExpansion },
+    sessionOrderByAccount: {},
+  }
+  const calls = []
+  const actions = {
+    setGroupExpanded(key, expanded) {
+      calls.push([key, expanded])
+      state = { ...state, groupExpansion: { ...state.groupExpansion, [key]: expanded } }
+    },
+  }
+  return {
+    getSnapshot: () => state,
+    actions,
+    calls,
+    get state() { return state },
+  }
+}
+
+function focusContext({ store, workspaces, configForms } = {}) {
+  return {
+    slots: { entries: () => [{ store: { create: () => store } }] },
+    workspaces: { list: { getSnapshot: () => workspaces } },
+    ...(configForms === undefined ? {} : { configForms }),
+  }
+}
+
+const workspaceItems = [
+  { workspaceId: 'w1', path: '/repo/one', sessionIds: ['s1'] },
+  { workspaceId: 'w2', path: '/repo/two', sessionIds: ['s2'] },
+  { workspaceId: 'w3', path: '/repo/three', sessionIds: ['s3'] },
+]
+
+test('focus collapses every other Workspace and expands the target group', () => {
+  const { module } = loadClient()
+  const { focusWorkspaceGroup } = module.__test
+  const store = makeWorkspaceStore({ groupExpansion: { w1: true, w2: true, w3: true, '': true } })
+  const ctx = focusContext({
+    store,
+    workspaces: { phase: 'ready', items: workspaceItems },
+  })
+  assert.equal(focusWorkspaceGroup(ctx, 's2'), true)
+  assert.deepEqual(store.state.groupExpansion, { w1: false, w2: true, w3: false, '': false })
+  const calls = store.calls.length
+  assert.equal(focusWorkspaceGroup(ctx, 's2'), true)
+  assert.equal(store.calls.length, calls)
+})
+
+test('focus expands ancestors in Workspace Tree mode and collapses siblings', () => {
+  const { module } = loadClient()
+  const { focusWorkspaceGroup } = module.__test
+  const items = [
+    { workspaceId: 'root', path: '/repo', sessionIds: [] },
+    { workspaceId: 'mid', path: '/repo/work', sessionIds: [] },
+    { workspaceId: 'leaf', path: '/repo/work/proj', sessionIds: ['s3'] },
+    { workspaceId: 'sibling', path: '/repo/other', sessionIds: ['s4'] },
+  ]
+  const store = makeWorkspaceStore({
+    groupBy: 'workspace-tree',
+    groupExpansion: { root: true, mid: true, leaf: true, sibling: true, '': true },
+  })
+  const ctx = focusContext({ store, workspaces: { phase: 'ready', items } })
+  assert.equal(focusWorkspaceGroup(ctx, 's3'), true)
+  assert.deepEqual(store.state.groupExpansion, {
+    root: true, mid: true, leaf: true, sibling: false, '': false,
+  })
+})
+
+test('focus is a no-op in the flat list and waits while the catalog is pending', () => {
+  const { module } = loadClient()
+  const { focusWorkspaceGroup } = module.__test
+  const flat = makeWorkspaceStore({ groupBy: 'flat', groupExpansion: {} })
+  const flatCtx = focusContext({ store: flat, workspaces: { phase: 'ready', items: workspaceItems } })
+  assert.equal(focusWorkspaceGroup(flatCtx, 's2'), true)
+  assert.deepEqual(flat.calls, [])
+
+  const pending = makeWorkspaceStore({ groupExpansion: { w1: true, w2: true } })
+  const pendingCtx = focusContext({ store: pending, workspaces: { phase: 'pending', items: [] } })
+  assert.equal(focusWorkspaceGroup(pendingCtx, 's2'), false)
+  assert.deepEqual(pending.calls, [])
+})
+
+test('focus reads the collapseOtherWorkspaces setting and waits while it loads', () => {
+  const { module, timers } = loadClient()
+  const { collapseOtherWorkspacesSetting, createWorkspaceFocuser } = module.__test
+  let snapshot = { status: 'loading' }
+  const form = { getSnapshot: () => snapshot }
+  const configForms = { get: () => form }
+  assert.equal(collapseOtherWorkspacesSetting({ configForms }), undefined)
+  snapshot = { status: 'ready', value: { collapseOtherWorkspaces: false } }
+  assert.equal(collapseOtherWorkspacesSetting({ configForms }), false)
+  snapshot = { status: 'ready', value: { collapseOtherWorkspaces: true } }
+  assert.equal(collapseOtherWorkspacesSetting({ configForms }), true)
+  assert.equal(collapseOtherWorkspacesSetting({}), true)
+
+  snapshot = { status: 'loading' }
+  const store = makeWorkspaceStore({ groupExpansion: { w1: true, w2: true } })
+  const ctx = focusContext({
+    store,
+    workspaces: { phase: 'ready', items: workspaceItems },
+    configForms,
+  })
+  const focuser = createWorkspaceFocuser(ctx)
+  focuser.onOpened('s2')
+  assert.deepEqual(store.calls, [])
+  snapshot = { status: 'ready', value: { collapseOtherWorkspaces: true } }
+  runTimers(timers, 200)
+  assert.equal(store.state.groupExpansion.w2, true)
+  assert.equal(store.state.groupExpansion.w1, false)
+
+  snapshot = { status: 'ready', value: { collapseOtherWorkspaces: false } }
+  const disabledStore = makeWorkspaceStore({ groupExpansion: { w1: true, w2: true } })
+  const disabledFocuser = createWorkspaceFocuser(focusContext({
+    store: disabledStore,
+    workspaces: { phase: 'ready', items: workspaceItems },
+    configForms,
+  }))
+  disabledFocuser.onOpened('s2')
+  assert.deepEqual(disabledStore.calls, [])
+  disabledFocuser.dispose()
+  focuser.dispose()
+})
+
+test('workspace focuser retries until the Workspace catalog is ready', () => {
+  const { module, timers } = loadClient()
+  const { createWorkspaceFocuser } = module.__test
+  const store = makeWorkspaceStore({ groupExpansion: { w1: true, w2: true, w3: true, '': true } })
+  let workspaces = { phase: 'pending', items: [] }
+  const ctx = {
+    slots: { entries: () => [{ store: { create: () => store } }] },
+    workspaces: { list: { getSnapshot: () => workspaces } },
+  }
+  const focuser = createWorkspaceFocuser(ctx)
+  focuser.onOpened('s2')
+  assert.deepEqual(store.calls, [])
+  assert.equal(timers.size, 1)
+  workspaces = { phase: 'ready', items: workspaceItems }
+  runTimers(timers, 200)
+  assert.deepEqual(store.state.groupExpansion, { w1: false, w2: true, w3: false, '': false })
+  focuser.dispose()
+})
+
+test('deep link open invokes the onOpened hook with the target id', () => {
+  const { module, timers } = loadClient({ href: 'https://dsh.example/?session=session-2' })
+  const { installUrlSync } = module.__test
+  const opened = []
+  const sessions = makeSessions({
+    phase: 'ready',
+    ids: ['session-2'],
+    byId: { 'session-2': session('session-2', '会话二', 0) },
+  })
+  const cleanup = installUrlSync({
+    sessions,
+    layout: {},
+    uiWorkspace: {
+      openSession(id) {
+        sessions.set({
+          phase: 'ready',
+          ids: ['session-2'],
+          byId: { 'session-2': session(id, '会话二', 1) },
+        })
+      },
+    },
+  }, undefined, (id) => opened.push(id))
+  runTimers(timers)
+  assert.deepEqual(opened, ['session-2'])
+  cleanup()
+})
+
 test('plugin metadata and inject list stay aligned with the manifest', () => {
   const { module } = loadClient()
   assert.equal(module.name, 'dsh-session-title-link')
